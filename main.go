@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"time"
@@ -26,6 +25,14 @@ Examples:
   usconv --unit s --precision 6 207276
   usconv -u all 207276
   echo 1854259 | usconv -u auto
+
+Streaming:
+  tail -F app.log |
+    awk 'match($0, /"response_time_us":[[:space:]]*([0-9]+)/, m) {
+      print m[1]
+      fflush()
+    }' |
+    usconv -u ms
 `
 
 type options struct {
@@ -61,23 +68,45 @@ func main() {
 		exitError(err)
 	}
 
-	values, err := collectValues(flag.Args(), os.Stdin)
-	if err != nil {
-		exitError(err)
+	args := flag.Args()
+
+	// Process command-line arguments.
+	if len(args) > 0 {
+		for _, value := range args {
+			if err := processValue(value, opts); err != nil {
+				exitError(err)
+			}
+		}
+
+		return
 	}
 
-	if len(values) == 0 {
+	// No arguments: check whether stdin is a terminal or a pipe.
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		exitError(fmt.Errorf("inspect stdin: %w", err))
+	}
+
+	if info.Mode()&os.ModeCharDevice != 0 {
 		flag.Usage()
 		os.Exit(1)
 	}
 
-	for _, value := range values {
-		microseconds, err := strconv.ParseInt(value, 10, 64)
-		if err != nil {
-			exitError(fmt.Errorf("%q is not a valid integer", value))
-		}
+	// Process stdin as a stream.
+	// Each value is converted immediately without waiting for EOF.
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Split(bufio.ScanWords)
 
-		fmt.Println(formatDuration(microseconds, opts))
+	for scanner.Scan() {
+		if err := processValue(scanner.Text(), opts); err != nil {
+			// In streaming mode, skip invalid values instead of stopping
+			// the entire pipeline.
+			fmt.Fprintf(os.Stderr, "usconv: %v\n", err)
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		exitError(fmt.Errorf("read stdin: %w", err))
 	}
 }
 
@@ -98,59 +127,68 @@ func validateOptions(opts options) error {
 	return nil
 }
 
-func collectValues(args []string, input io.Reader) ([]string, error) {
-	if len(args) > 0 {
-		return args, nil
-	}
-
-	info, err := os.Stdin.Stat()
+func processValue(value string, opts options) error {
+	microseconds, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
-		return nil, fmt.Errorf("inspect stdin: %w", err)
+		return fmt.Errorf("%q is not a valid integer", value)
 	}
 
-	if info.Mode()&os.ModeCharDevice != 0 {
-		return nil, nil
+	result, err := formatDuration(microseconds, opts)
+	if err != nil {
+		return err
 	}
 
-	scanner := bufio.NewScanner(input)
-	scanner.Split(bufio.ScanWords)
+	fmt.Println(result)
 
-	var values []string
-
-	for scanner.Scan() {
-		values = append(values, scanner.Text())
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read stdin: %w", err)
-	}
-
-	return values, nil
+	return nil
 }
 
-func formatDuration(microseconds int64, opts options) string {
+func formatDuration(microseconds int64, opts options) (string, error) {
 	switch opts.unit {
 	case "auto":
-		duration := time.Duration(microseconds) * time.Microsecond
-		return duration.String()
+		duration, err := durationFromMicroseconds(microseconds)
+		if err != nil {
+			return "", err
+		}
+
+		return duration.String(), nil
 
 	case "us":
-		return fmt.Sprintf("%d µs", microseconds)
+		return fmt.Sprintf("%d µs", microseconds), nil
 
 	case "ms":
-		return formatFloat(float64(microseconds)/1_000, opts.precision, "ms")
+		return formatFloat(
+			float64(microseconds)/1_000,
+			opts.precision,
+			"ms",
+		), nil
 
 	case "s":
-		return formatFloat(float64(microseconds)/1_000_000, opts.precision, "s")
+		return formatFloat(
+			float64(microseconds)/1_000_000,
+			opts.precision,
+			"s",
+		), nil
 
 	case "min":
-		return formatFloat(float64(microseconds)/60_000_000, opts.precision, "min")
+		return formatFloat(
+			float64(microseconds)/60_000_000,
+			opts.precision,
+			"min",
+		), nil
 
 	case "h":
-		return formatFloat(float64(microseconds)/3_600_000_000, opts.precision, "h")
+		return formatFloat(
+			float64(microseconds)/3_600_000_000,
+			opts.precision,
+			"h",
+		), nil
 
 	case "all":
-		duration := time.Duration(microseconds) * time.Microsecond
+		duration, err := durationFromMicroseconds(microseconds)
+		if err != nil {
+			return "", err
+		}
 
 		return fmt.Sprintf(
 			"%d µs = %s | %.*f ms | %.*f s | %.*f min | %.*f h",
@@ -164,10 +202,26 @@ func formatDuration(microseconds int64, opts options) string {
 			float64(microseconds)/60_000_000,
 			opts.precision,
 			float64(microseconds)/3_600_000_000,
+		), nil
+	}
+
+	return "", fmt.Errorf("unsupported unit %q", opts.unit)
+}
+
+func durationFromMicroseconds(microseconds int64) (time.Duration, error) {
+	const (
+		maxMicroseconds = int64(^uint64(0)>>1) / int64(time.Microsecond)
+		minMicroseconds = -maxMicroseconds - 1
+	)
+
+	if microseconds > maxMicroseconds || microseconds < minMicroseconds {
+		return 0, fmt.Errorf(
+			"value %d µs is too large for time.Duration",
+			microseconds,
 		)
 	}
 
-	return ""
+	return time.Duration(microseconds) * time.Microsecond, nil
 }
 
 func formatFloat(value float64, precision int, unit string) string {
