@@ -252,6 +252,15 @@ Output:
 1.854259s
 ```
 
+## Common examples
+
+```bash
+usconv -u ms 207276
+usconv -u s 207276
+usconv -u auto 207276
+usconv -u all 207276
+```
+
 ## Using usconv with logs
 
 Given a log field such as:
