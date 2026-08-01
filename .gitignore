@@ -1,0 +1,31 @@
+# Ignore everything
+# IDE
+.idea
+.DS_Store
+.vscode
+
+# Profiling
+*.prof
+profiles
+*debug*
+
+# Build
+dist
+tools/builds/prev
+tools
+
+# Binaries and generated files
+bin/
+*.log
+usconv
+
+# Tests
+users
+logs
+tmp
+new_*
+*download*
+test.conf
+
+# Stay in repo
+!internal/*
