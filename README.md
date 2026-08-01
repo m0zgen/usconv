@@ -360,6 +360,117 @@ Display the help message:
 usconv --help
 ```
 
+## Make builds
+
+## Build with Make
+
+The project includes a `Makefile` for building `usconv` for the current operating system and for Linux.
+
+### Build for the current system
+
+```bash
+make
+```
+
+This is equivalent to:
+
+```bash
+make build-current
+```
+
+The resulting binary will be placed in the `bin` directory.
+
+Examples:
+
+```text
+bin/usconv-darwin-arm64
+bin/usconv-darwin-amd64
+bin/usconv-linux-amd64
+```
+
+The exact file name depends on the current operating system and CPU architecture.
+
+### Build for Linux
+
+```bash
+make build-linux
+```
+
+This creates:
+
+```text
+bin/usconv-linux-amd64
+```
+
+### Build for the current system and Linux
+
+```bash
+make build-all
+```
+
+### Build for a custom platform
+
+You can override `GOOS` and `GOARCH`:
+
+```bash
+make build-current GOOS=linux GOARCH=arm64
+```
+
+For example, to build for Linux ARM64:
+
+```text
+bin/usconv-linux-arm64
+```
+
+### Build a release version
+
+```bash
+make build-all VERSION=0.1.0
+```
+
+### Install locally
+
+```bash
+sudo make install
+```
+
+This installs the binary as:
+
+```text
+/usr/local/bin/usconv
+```
+
+After installation:
+
+```bash
+usconv 207276
+```
+
+### Run tests
+
+```bash
+make test
+```
+
+### Format the source code
+
+```bash
+make fmt
+```
+
+### Update Go modules
+
+```bash
+make tidy
+```
+
+### Remove generated binaries
+
+```bash
+make clean
+```
+
+
 ## Uninstall
 
 ```bash
