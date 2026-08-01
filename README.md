@@ -360,8 +360,6 @@ Display the help message:
 usconv --help
 ```
 
-## Make builds
-
 ## Build with Make
 
 The project includes a `Makefile` for building `usconv` for the current operating system and for Linux.
