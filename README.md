@@ -297,6 +297,21 @@ awk -F: '{gsub(/[[:space:]]/, "", $2); print $2}' |
 usconv -u ms
 ```
 
+Tail the log file and convert new values as they appear:
+
+```bash
+tail -F zbld.log |
+awk 'match($0, /"response_time_us":[[:space:]]*([0-9]+)/, m) && m[1] > 3 { print m[1]; fflush() }' | usconv -u ms
+```
+
+Tail the log with slower requests only:
+
+```bash
+tail -F zbld.log |
+awk 'match($0, /"response_time_us":[[:space:]]*([0-9]+)/, m) && m[1] > 300000 { print m[1]; fflush() }' |
+usconv -u ms
+```
+
 Find requests slower than 300 milliseconds:
 
 ```bash
